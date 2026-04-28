@@ -1,0 +1,10 @@
+[0.017s] Invoking command in '/home/joao/repos/vsss-firmware/espnow-publisher/build/espnow_example': /usr/bin/cmake /home/joao/repos/vsss-firmware/espnow-publisher -DCMAKE_INSTALL_PREFIX=/home/joao/repos/vsss-firmware/espnow-publisher/install/espnow_example
+[0.027s] [31mCMake Error at CMakeLists.txt:5 (include):
+[0.028s]   include could not find requested file:
+[0.028s] 
+[0.028s]     /tools/cmake/project.cmake
+[0.028s] 
+[0.028s] [0m
+[0.034s] -- Configuring incomplete, errors occurred!
+[0.034s] See also "/home/joao/repos/vsss-firmware/espnow-publisher/build/espnow_example/CMakeFiles/CMakeOutput.log".
+[0.037s] Invoked command in '/home/joao/repos/vsss-firmware/espnow-publisher/build/espnow_example' returned '1': /usr/bin/cmake /home/joao/repos/vsss-firmware/espnow-publisher -DCMAKE_INSTALL_PREFIX=/home/joao/repos/vsss-firmware/espnow-publisher/install/espnow_example

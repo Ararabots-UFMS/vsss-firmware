@@ -57,10 +57,11 @@
 #define NO_OF_SAMPLES 64          //Multisampling
 #define SPEAKER_PIN GPIO_NUM_19
 #define LED_PIN GPIO_NUM_22
+
 #define R1 100150
 #define R2 9910
 #define V_MIN 10.000
-#define MEASURE_TIME 60000 // 60 seconds in millis, delay measure takes a minute
+#define MEASURE_TIME 60000 
 #define VOLTIMETER_TASK_STACK 2048
 // END VOLTIMETER
 

@@ -1,0 +1,22 @@
+[0.016s] Invoking command in '/home/joao/repos/vsss-firmware/espnow-publisher/build/espnow_example': /usr/bin/cmake /home/joao/repos/vsss-firmware/espnow-publisher -DCMAKE_INSTALL_PREFIX=/home/joao/repos/vsss-firmware/espnow-publisher/install/espnow_example
+[0.027s] [31mCMake Error at CMakeLists.txt:5 (include):
+[0.028s]   include could not find requested file:
+[0.028s] 
+[0.028s]     /tools/cmake/project.cmake
+[0.028s] 
+[0.028s] [0m
+[0.127s] -- The C compiler identification is GNU 11.4.0
+[0.240s] -- The CXX compiler identification is GNU 11.4.0
+[0.261s] -- Detecting C compiler ABI info
+[0.375s] -- Detecting C compiler ABI info - done
+[0.398s] -- Check for working C compiler: /usr/bin/cc - skipped
+[0.398s] -- Detecting C compile features
+[0.400s] -- Detecting C compile features - done
+[0.411s] -- Detecting CXX compiler ABI info
+[0.540s] -- Detecting CXX compiler ABI info - done
+[0.554s] -- Check for working CXX compiler: /usr/bin/c++ - skipped
+[0.555s] -- Detecting CXX compile features
+[0.556s] -- Detecting CXX compile features - done
+[0.557s] -- Configuring incomplete, errors occurred!
+[0.557s] See also "/home/joao/repos/vsss-firmware/espnow-publisher/build/espnow_example/CMakeFiles/CMakeOutput.log".
+[0.562s] Invoked command in '/home/joao/repos/vsss-firmware/espnow-publisher/build/espnow_example' returned '1': /usr/bin/cmake /home/joao/repos/vsss-firmware/espnow-publisher -DCMAKE_INSTALL_PREFIX=/home/joao/repos/vsss-firmware/espnow-publisher/install/espnow_example

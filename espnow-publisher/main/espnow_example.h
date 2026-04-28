@@ -1,35 +1,51 @@
-/* ESPNOW Example
+#ifndef ARARA_PAYLOAD_H
+#define ARARA_PAYLOAD_H
 
-   This example code is in the Public Domain (or CC0 licensed, at your option.)
+#include <stdint.h>
+#include <string.h>
+#include "sdkconfig.h"
 
-   Unless required by applicable law or agreed to in writing, this
-   software is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
-   CONDITIONS OF ANY KIND, either express or implied.
-*/
-
-#ifndef ESPNOW_EXAMPLE_H
-#define ESPNOW_EXAMPLE_H
-
-/* ESPNOW can work in both station and softap mode. It is configured in menuconfig. */
+// ---------------------------------------------------------
+// Configuração do Wi-Fi via menuconfig
+// ---------------------------------------------------------
 #if CONFIG_ESPNOW_WIFI_MODE_STATION
-#define ESPNOW_WIFI_MODE WIFI_MODE_STA
-#define ESPNOW_WIFI_IF   ESP_IF_WIFI_STA
+    #define ESPNOW_WIFI_MODE WIFI_MODE_STA
+    #define ESPNOW_WIFI_IF   ESP_IF_WIFI_STA
 #else
-#define ESPNOW_WIFI_MODE WIFI_MODE_AP
-#define ESPNOW_WIFI_IF   ESP_IF_WIFI_AP
+    #define ESPNOW_WIFI_MODE WIFI_MODE_AP
+    #define ESPNOW_WIFI_IF   ESP_IF_WIFI_AP
 #endif
 
-#define IS_BROADCAST_ADDR(addr) (memcmp(addr, s_example_broadcast_mac, ESP_NOW_ETH_ALEN) == 0)
+#define IS_BROADCAST_ADDR(addr) \
+    (memcmp(addr, s_example_broadcast_mac, ESP_NOW_ETH_ALEN) == 0)
 
-enum {
-    EXAMPLE_ESPNOW_DATA_BROADCAST,
-    EXAMPLE_ESPNOW_DATA_UNICAST,
-    EXAMPLE_ESPNOW_DATA_MAX,
-};
+// ---------------------------------------------------------
+// Password definido no menuconfig
+// IMPORTANTE: CONFIG_PAYLOAD_PASSWORD é string literal C.
+// Ex: "abc123"
+// sizeof() inclui o '\0', então subtraímos -1.
+// ---------------------------------------------------------
+#define PAYLOAD_PASSWORD        CONFIG_PAYLOAD_PASSWORD
+#define PAYLOAD_PASSWORD_LEN   (sizeof(CONFIG_PAYLOAD_PASSWORD) - 1)
 
-// ROBOTS_IN_WIFI_PKG * MIN_PKG_SIZE + PASSWORD_SIZE
-typedef uint8_t arara_payload_t[CONFIG_ROBOTS_IN_WIFI_PKG * CONFIG_MIN_PKG_SIZE + sizeof(CONFIG_PAYLOAD_PASSWORD) - 1];
+// ---------------------------------------------------------
+// Tamanho da área de payload dos robôs
+// ---------------------------------------------------------
+#define ROBOT_PAYLOAD_TOTAL_SIZE \
+    (CONFIG_ROBOTS_IN_WIFI_PKG * CONFIG_MIN_PKG_SIZE)
 
-typedef uint8_t arara_only_payload_t[CONFIG_ROBOTS_IN_WIFI_PKG * CONFIG_MIN_PKG_SIZE];
+// ---------------------------------------------------------
+// Tipos utilizados no ESPNOW
+// ---------------------------------------------------------
 
-#endif
+// Pacote SEM senha (somente os dados dos robôs)
+typedef uint8_t arara_only_payload_t[
+    ROBOT_PAYLOAD_TOTAL_SIZE
+];
+
+// Pacote COM senha (dados + password)
+typedef uint8_t arara_payload_t[
+    ROBOT_PAYLOAD_TOTAL_SIZE + PAYLOAD_PASSWORD_LEN
+];
+
+#endif // ARARA_PAYLOAD_H

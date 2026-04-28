@@ -1,224 +1,159 @@
-/* ESPNOW Example
-
-   This example code is in the Public Domain (or CC0 licensed, at your option.)
-
-   Unless required by applicable law or agreed to in writing, this
-   software is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
-   CONDITIONS OF ANY KIND, either express or implied.
-*/
-
-#include <stdlib.h>
 #include <stdio.h>
-#include <time.h>
 #include <string.h>
-#include <assert.h>
+
 #include "freertos/FreeRTOS.h"
-#include "freertos/semphr.h"
-#include "freertos/timers.h"
-#include "nvs_flash.h"
-#include "esp_random.h"
-#include "esp_event.h"
-#include "esp_netif.h"
-#include "esp_wifi.h"
-#include "esp_log.h"
-#include "esp_mac.h"
-#include "esp_now.h"
-#include "esp_crc.h"
-#include "espnow_example.h"
-#include "esp_private/wifi.h"
 #include "freertos/task.h"
+#include "freertos/queue.h"
+
 #include "driver/uart.h"
 #include "driver/gpio.h"
-#include "sdkconfig.h"
 
-#define ESPNOW_MAXDELAY 512
+#include "esp_wifi.h"
+#include "esp_now.h"
+#include "esp_event.h"
+#include "esp_log.h"
+#include "nvs_flash.h"
+#include "esp_netif.h"
+#define TAG "TX_ESPNOW"
 
-static const char *TAG = "espnow_example";
+#define UART_PORT       UART_NUM_0
+#define UART_TX_PIN     4
+#define UART_RX_PIN     3
+#define UART_BAUD       115200
 
-#define ECHO_TEST_TXD 4
-#define ECHO_TEST_RXD 3
-#define ECHO_TEST_RTS (UART_PIN_NO_CHANGE)
-#define ECHO_TEST_CTS (UART_PIN_NO_CHANGE)
+#define BLINK_GPIO      GPIO_NUM_2
 
-#define ECHO_UART_PORT_NUM      (CONFIG_EXAMPLE_UART_PORT_NUM)
-#define ECHO_UART_BAUD_RATE     (CONFIG_EXAMPLE_UART_BAUD_RATE)
-#define ECHO_TASK_STACK_SIZE    (CONFIG_EXAMPLE_TASK_STACK_SIZE)
+// MAC do robô
+//uint8_t robot_mac[6] = {0x78, 0x21, 0x84, 0x8E, 0x3A, 0x04};
+uint8_t broadcast_mac[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
-#define BUF_SIZE (1024)
+// ... (definições de UART e Queue) ...
+#define PKT_SIZE 5 
 
-static QueueHandle_t s_example_espnow_queue;
+// RX do Python: ID, opcode, L, R = 4 bytes
+uint8_t uart_raw[4];
+static QueueHandle_t uart_queue;
+uint8_t final_pkt[PKT_SIZE];
 
-static uint8_t s_example_broadcast_mac[ESP_NOW_ETH_ALEN] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
-
-static void example_espnow_deinit();
-
-/* WiFi should start before using ESPNOW */
-static void example_wifi_init(void)
+static void wifi_init()
 {
+    // 1. Inicializa o stack de rede (Necessário)
     ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
-    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK( esp_wifi_init(&cfg) );
-    ESP_ERROR_CHECK( esp_wifi_set_storage(WIFI_STORAGE_RAM) );
-    ESP_ERROR_CHECK( esp_wifi_set_mode(ESPNOW_WIFI_MODE) );
-    ESP_ERROR_CHECK( esp_wifi_start());
-    ESP_ERROR_CHECK( esp_wifi_internal_set_fix_rate(ESPNOW_WIFI_IF, 1, WIFI_PHY_RATE_MCS6_LGI));
 
-#if CONFIG_ESPNOW_ENABLE_LONG_RANGE
-    ESP_ERROR_CHECK( esp_wifi_set_protocol(ESPNOW_WIFI_IF, WIFI_PROTOCOL_11B|WIFI_PROTOCOL_11G|WIFI_PROTOCOL_11N|WIFI_PROTOCOL_LR) );
-#endif
+    // 2. Cria o loop de eventos padrão (Necessário)
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+
+    // 3. Pega a configuração padrão do Wi-Fi
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+
+    // 4. Inicializa o Wi-Fi
+    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+
+    // 5. Define o armazenamento (RAM, já que não vamos salvar)
+    ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
+
+    // 6. Define o modo (STA é o modo padrão para ESP-NOW)
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+
+    // 7. Inicia o Wi-Fi
+    ESP_ERROR_CHECK(esp_wifi_start());
+
+    // 8. AGORA, finalmente, podemos inicializar o ESP-NOW
+    ESP_ERROR_CHECK(esp_now_init()); 
+
+    // 9. O resto do seu código para adicionar o peer de broadcast
+    esp_now_peer_info_t peer = {};
+    memcpy(peer.peer_addr, broadcast_mac, 6); 
+    peer.ifidx = WIFI_IF_STA;
+    peer.channel = 1; 
+    peer.encrypt = false;
+
+    ESP_ERROR_CHECK(esp_now_add_peer(&peer)); 
+    ESP_LOGI(TAG, "Wi-Fi e ESP-NOW iniciados. Peer de Broadcast adicionado.");
 }
 
-static void echo_task(void *arg)
+
+static void uart_init()
 {
-    /* Configure parameters of an UART driver,
-     * communication pins and install the driver */
-    uart_config_t uart_config = {
-        .baud_rate = ECHO_UART_BAUD_RATE,
+    uart_config_t cfg = {
+        .baud_rate = UART_BAUD,
         .data_bits = UART_DATA_8_BITS,
-        .parity    = UART_PARITY_DISABLE,
+        .parity = UART_PARITY_DISABLE,
         .stop_bits = UART_STOP_BITS_1,
         .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
-        .source_clk = UART_SCLK_DEFAULT,
+        .source_clk = UART_SCLK_DEFAULT
     };
-    int intr_alloc_flags = 0;
 
-#if CONFIG_UART_ISR_IN_IRAM
-    intr_alloc_flags = ESP_INTR_FLAG_IRAM;
-#endif
+    uart_driver_install(UART_PORT, 256, 0, 0, NULL, 0);
+    uart_param_config(UART_PORT, &cfg);
+    uart_set_pin(UART_PORT, UART_TX_PIN, UART_RX_PIN,
+                 UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+}
 
-    ESP_ERROR_CHECK(uart_driver_install(ECHO_UART_PORT_NUM, BUF_SIZE * 2, 0, 0, NULL, intr_alloc_flags));
-    ESP_ERROR_CHECK(uart_param_config(ECHO_UART_PORT_NUM, &uart_config));
-    ESP_ERROR_CHECK(uart_set_pin(ECHO_UART_PORT_NUM, ECHO_TEST_TXD, ECHO_TEST_RXD, ECHO_TEST_RTS, ECHO_TEST_CTS));
+static void uart_reader_task(void *arg)
+{
+    while (1)
+    {
+        int len = uart_read_bytes(UART_PORT, uart_raw, 4, pdMS_TO_TICKS(5));
 
-    // Configure a temporary buffer for the incoming data
-    unsigned char data_buffer_counter = 0;
-    uint8_t *data[16];
-    for(int i = 0; i < 16; ++i)
-        data[i] = (uint8_t *) malloc(BUF_SIZE);
+        if (len == 4)
+        {
+            xQueueSend(uart_queue, uart_raw, 0);
+        }
 
-    vTaskDelay(1000 / portTICK_PERIOD_MS);
-    
-    TickType_t read_blocking_time_ms =  4 / portTICK_PERIOD_MS;
-    
-    while (1) {
-        // Read data from the UART, wait 16 ms for busy loop
-        int len = uart_read_bytes(ECHO_UART_PORT_NUM, data[data_buffer_counter], (BUF_SIZE - 1), read_blocking_time_ms);
+        vTaskDelay(pdMS_TO_TICKS(2));
+    }
+}
 
-        if (len==sizeof(arara_only_payload_t)) {
-            
-            // ESP_LOGI(TAG, "Recv str: %s", (char *) data[data_buffer_counter]);
-            
-            if (xQueueSend(s_example_espnow_queue, data[data_buffer_counter], ESPNOW_MAXDELAY) != pdTRUE) {
-                ESP_LOGW(TAG, "Send receive queue fail");
-                // free(recv_cb->data);
+static void espnow_sender_task(void *arg)
+{
+    uint8_t rx[4];
+
+    while (1)
+    {
+        // Espera receber 4 bytes da UART (do Python)
+        if (xQueueReceive(uart_queue, rx, portMAX_DELAY))
+        {
+            // Monta o pacote final
+            final_pkt[0] = 0;     // lixo (conforme seu código original)
+            final_pkt[1] = rx[0]; // ID
+            final_pkt[2] = rx[1]; // opcode
+            final_pkt[3] = rx[2]; // L
+            final_pkt[4] = rx[3]; // R
+
+            // Envia o pacote para o endereço de BROADCAST
+            esp_err_t status = esp_now_send(broadcast_mac, final_pkt, PKT_SIZE);
+
+            ESP_LOGI(TAG, "BROADCAST TX → id=%d op=%d L=%d R=%d | %s",
+                     final_pkt[1], final_pkt[2],
+                     final_pkt[3], final_pkt[4],
+                     esp_err_to_name(status));
+
+            if (status == ESP_OK)
+            {
+                gpio_set_level(BLINK_GPIO, 1);
+                vTaskDelay(pdMS_TO_TICKS(20));
+                gpio_set_level(BLINK_GPIO, 0);
             }
-
-            data_buffer_counter = (data_buffer_counter+1) & 15; // Keeps counter between 0-15   
         }
     }
 }
 
-static void example_espnow_task(void *arg)
+void app_main()
 {
+    ESP_ERROR_CHECK(nvs_flash_init());
 
-    vTaskDelay(1000 / portTICK_PERIOD_MS);
-    ESP_LOGI(TAG, "Start sending broadcast data");
+    gpio_reset_pin(BLINK_GPIO);
+    gpio_set_direction(BLINK_GPIO, GPIO_MODE_OUTPUT);
 
-    /* Start sending broadcast ESPNOW data. */
-    arara_payload_t send_param ;
-    arara_only_payload_t payload;
+    uart_queue = xQueueCreate(10, sizeof(uart_raw));
 
-    memset(send_param, 0x00, sizeof(send_param));
+    wifi_init();
+   
+    uart_init();
 
-    #if CONFIG_DEBUG_MODE    
-        ESP_LOGE(TAG, "Im sending: %d", sizeof(arara_payload_t));
-        for(int i = 0; i < sizeof(arara_payload_t); ++i){
-            ESP_LOGE(TAG, "%c", (int) send_param[i]);
-        }
-    #endif
+    xTaskCreate(uart_reader_task, "uart_reader", 4096, NULL, 10, NULL);
+    xTaskCreate(espnow_sender_task, "espnow_sender", 4096, NULL, 8, NULL);
 
-    memcpy(send_param, CONFIG_PAYLOAD_PASSWORD, sizeof(CONFIG_PAYLOAD_PASSWORD) - 1);
-
-    while (xQueueReceive(s_example_espnow_queue, &payload, portMAX_DELAY) == pdTRUE) {
-
-        memcpy(&send_param[sizeof(CONFIG_PAYLOAD_PASSWORD)-1],
-            &payload,
-            sizeof(arara_only_payload_t));
-        
-        #if CONFIG_DEBUG_MODE
-            ESP_LOGE(TAG, "Im sending:");
-
-            for(int i = 0; i < sizeof(arara_payload_t); ++i){
-                ESP_LOGE(TAG, "%d", (int) send_param[i] );
-            }
-        #endif
-
-        /* Send the next data after the previous data is sent. */
-        if (esp_now_send(s_example_broadcast_mac, send_param, sizeof(arara_payload_t)) != ESP_OK) {
-            ESP_LOGE(TAG, "Send error");
-            example_espnow_deinit();
-            vTaskDelete(NULL);
-        }            
-    }
-}
-
-static esp_err_t example_espnow_init(void)
-{
-
-    s_example_espnow_queue = xQueueCreate(CONFIG_ROBOTS_IN_WIFI_PKG*2, sizeof(arara_only_payload_t));
-    if (s_example_espnow_queue == NULL) {
-        ESP_LOGE(TAG, "Create mutex fail");
-        return ESP_FAIL;
-    }
-
-    /* Initialize ESPNOW and register sending and receiving callback function. */
-    ESP_ERROR_CHECK( esp_now_init() );
-
-#if CONFIG_ESP_WIFI_STA_DISCONNECTED_PM_ENABLE
-    ESP_ERROR_CHECK( esp_now_set_wake_window(65535) );
-#endif
-    /* Set primary master key. */
-    ESP_ERROR_CHECK( esp_now_set_pmk((uint8_t *)CONFIG_ESPNOW_PMK) );
-
-    /* Add broadcast peer information to peer list. */
-    esp_now_peer_info_t *peer = malloc(sizeof(esp_now_peer_info_t));
-    if (peer == NULL) {
-        ESP_LOGE(TAG, "Malloc peer information fail");
-        vSemaphoreDelete(s_example_espnow_queue);
-        esp_now_deinit();
-        return ESP_FAIL;
-    }
-    memset(peer, 0, sizeof(esp_now_peer_info_t));
-    peer->channel = CONFIG_ESPNOW_CHANNEL;
-    peer->ifidx = ESPNOW_WIFI_IF;
-    peer->encrypt = false;
-    memcpy(peer->peer_addr, s_example_broadcast_mac, ESP_NOW_ETH_ALEN);
-    ESP_ERROR_CHECK( esp_now_add_peer(peer) );
-    free(peer);    
-
-    xTaskCreate(example_espnow_task, "example_espnow_task", 4096, NULL, 4, NULL);
-    xTaskCreate(echo_task, "uart_echo_task", ECHO_TASK_STACK_SIZE, NULL, 10, NULL);
-    
-    return ESP_OK;
-}
-
-static void example_espnow_deinit()
-{
-    vSemaphoreDelete(s_example_espnow_queue);
-    esp_now_deinit();
-}
-
-void app_main(void)
-{
-    // Initialize NVS
-    esp_err_t ret = nvs_flash_init();
-    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK( nvs_flash_erase() );
-        ret = nvs_flash_init();
-    }
-    ESP_ERROR_CHECK( ret );
-
-    example_wifi_init();
-    example_espnow_init();
+    ESP_LOGI(TAG, "Transmissor iniciado!");
 }

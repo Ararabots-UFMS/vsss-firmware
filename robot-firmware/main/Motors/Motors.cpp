@@ -17,7 +17,8 @@ Motor::Motor(gpio_num_t _in1, gpio_num_t _in2, gpio_num_t _pwmPin, ledc_channel_
   pwmPin = _pwmPin;
   pwmChannel = _pwmChannel;
 
-  ledc_channel_config_t ledc_channel;
+  // Configuração do Canal (só a struct, ainda não aplica)
+  ledc_channel_config_t ledc_channel = {};
   ledc_channel.gpio_num = pwmPin;
   ledc_channel.speed_mode = LEDC_HIGH_SPEED_MODE;
   ledc_channel.channel = pwmChannel;
@@ -26,7 +27,8 @@ Motor::Motor(gpio_num_t _in1, gpio_num_t _in2, gpio_num_t _pwmPin, ledc_channel_
   ledc_channel.duty = 0;
   ledc_channel.hpoint = 0;
 
-  ledc_timer_config_t ledc_timer;
+  // Configuração do Timer (só a struct, ainda não aplica)
+  ledc_timer_config_t ledc_timer = {};
   ledc_timer.speed_mode = LEDC_HIGH_SPEED_MODE;
   ledc_timer.duty_resolution = MOTOR_PWM_BIT_NUM;
   ledc_timer.timer_num = MOTOR_PWM_TIMER;
@@ -34,8 +36,13 @@ Motor::Motor(gpio_num_t _in1, gpio_num_t _in2, gpio_num_t _pwmPin, ledc_channel_
   ledc_timer.clk_cfg = LEDC_AUTO_CLK;
 
 
-   ESP_ERROR_CHECK( ledc_channel_config(&ledc_channel) );
+   // --- CORREÇÃO: Invertemos a ordem ---
+   // 1. Configura o TIMER
    ESP_ERROR_CHECK( ledc_timer_config(&ledc_timer) );
+   // 2. Configura o CANAL (que depende do timer)
+   ESP_ERROR_CHECK( ledc_channel_config(&ledc_channel) );
+   // ------------------------------------
+
 
   // Definicao dos pinos de saida, e do controle de pwm com ledc
   esp_rom_gpio_pad_select_gpio(in1);

@@ -13,7 +13,7 @@ import serial
  
 ser = serial.Serial()
 ser.baudrate = 115200
-ser.port = '/dev/ttyUSB0'
+ser.port = '/dev/ttyUSB1'
 ser.open()
 
 values = [0x2a, 0x30, 0, 0, 0, 0x92, 0xa0, 0, 0, 0] + [0,0,0,0,0] * 8
@@ -105,14 +105,7 @@ if __name__ == "__main__":
             speedR = _accelY+_accelX
             speedL  = _accelY-_accelX
 
-            # speedL = int(-valueL * MAX_SPEED)
-            # speedR = int(-valueR * MAX_SPEED) 
-
-            #print("ESQ, value: {}, speed: {}".format(valueL, speedL))
-            #print("DIR, value: {}, speed: {}".format(valueR, speedR))
-            
-            # Codificação de comandos
-            # Quatro casos, para cada combinação de posições            
+                   
             
             if speedL >= 0 and speedR >= 0:
                 # message = Encoder.encode_motor_pkg(1,0,0,0,speedL,speedR)

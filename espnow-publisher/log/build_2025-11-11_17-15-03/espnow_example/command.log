@@ -1,0 +1,2 @@
+Invoking command in '/home/joao/repos/vsss-firmware/espnow-publisher/build/espnow_example': /usr/bin/cmake /home/joao/repos/vsss-firmware/espnow-publisher -DCMAKE_INSTALL_PREFIX=/home/joao/repos/vsss-firmware/espnow-publisher/install/espnow_example
+Invoked command in '/home/joao/repos/vsss-firmware/espnow-publisher/build/espnow_example' returned '1': /usr/bin/cmake /home/joao/repos/vsss-firmware/espnow-publisher -DCMAKE_INSTALL_PREFIX=/home/joao/repos/vsss-firmware/espnow-publisher/install/espnow_example

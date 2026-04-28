@@ -1,0 +1,6 @@
+[31mCMake Error at CMakeLists.txt:5 (include):
+  include could not find requested file:
+
+    /tools/cmake/project.cmake
+
+[0m
