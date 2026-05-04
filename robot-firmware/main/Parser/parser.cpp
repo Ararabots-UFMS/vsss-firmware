@@ -1,5 +1,4 @@
 #include "esp_log.h"
-// #include "freertos/task.h"
 
 #include "PIDController.h"
 #include "parser.h"
@@ -8,20 +7,20 @@
 static int op_code = 0;
 static int operation_arguments;
 static uint32_t *pid_pointer;
-static float kp=0, ki=0, kd=0; 
+static float kp = 0, ki = 0, kd = 0;
 
 #ifdef DEBUG
 static char msg_walk[4][19] = {
-	"Andando pra frente",
-	"Left: 0   Right: 1",
-	"Left: 1   Right: 0",
-	"Andando pra tras.."
+    "Andando pra frente",
+    "Left: 0   Right: 1",
+    "Left: 1   Right: 0",
+    "Andando pra tras.."
 };
 static char angle[4][4] = {
-	" CW",
-	"   ",
-	"   ",
-	"CCW"
+    " CW",
+    "   ",
+    "   ",
+    "CCW"
 };
 #endif
 
@@ -31,78 +30,86 @@ extern TaskHandle_t motorTaskHandler;
 motorPackage parser_motor_package;
 extern void writeMotorPackage(motorPackage*);
 
-void parser_params(uint8_t* received_param){
+void parser_params(uint8_t* received_param)
+{
+    op_code             = (*received_param) >> 4;   // XXXX 0000 -> 0000 XXXX
+    operation_arguments = (*received_param) & 0x0F; // 0000 XXXX
 
-	op_code = (*received_param)  >> 4; // XXXX 0000 -> 0000 XXXX
-	operation_arguments = (*received_param) & 15; //0000 XXXX
+    switch (op_code) {
 
-	switch (op_code) {
-		case SET_MOTOR_CODE: // State 00000000
+        // -------------------------------------------------------
+        case SET_MOTOR_CODE:
+        // -------------------------------------------------------
+            ++parser_motor_package.packetID;
+            parser_motor_package.wheels_direction    = operation_arguments;
+            parser_motor_package.speed_l             = *(received_param + 1);
+            parser_motor_package.speed_r             = *(received_param + 2);
+            parser_motor_package.control_type        = OLD_CONTROL;
+            // No modo direto rotation_direction não é usado, zeramos por segurança
+            parser_motor_package.rotation_direction  = 0;
 
-			// MOTOR FORCE YEAH
-			++parser_motor_package.packetID;
-			parser_motor_package.wheels_direction = operation_arguments; // Direction
-			parser_motor_package.speed_l = *(received_param + 1); // Left speed
-			parser_motor_package.speed_r = *(received_param + 2); // right speed
-			parser_motor_package.control_type = OLD_CONTROL; 
+            #ifdef DEBUG
+                ESP_LOGE("PARSER", "SET_MOTOR L:%d R:%d DIR:%d",
+                    (int) parser_motor_package.speed_l,
+                    (int) parser_motor_package.speed_r,
+                    (int) parser_motor_package.wheels_direction);
+            #endif
 
-			#ifdef DEBUG
-				ESP_LOGE("State:", "Set Motor Code L:%d R:%d WHEELSDIRECTION:%d\n",
-					(int) parser_motor_package.speed_l,
-					(int) parser_motor_package.speed_r,
-					(int) parser_motor_package.wheels_direction
-				);
-			#endif
+            writeMotorPackage(&parser_motor_package);
+            xTaskNotifyGive(motorTaskHandler);
+            break;
 
-			writeMotorPackage(&parser_motor_package);
-			xTaskNotifyGive(motorTaskHandler);
+        // -------------------------------------------------------
+        case SET_ANGLE_CORRECTION_CODE:
+        // -------------------------------------------------------
+            ++parser_motor_package.packetID;
+            parser_motor_package.theta           = *(received_param + 1); // ângulo alvo
+            parser_motor_package.speed_l         = *(received_param + 2); // velocidade base
+            parser_motor_package.speed_r         = *(received_param + 2);
+            parser_motor_package.wheels_direction = operation_arguments;
+            parser_motor_package.control_type    = NEW_CONTROL; // branch PID em motor_control_task
 
-			break;
-		case SET_ANGLE_CORRECTION_CODE://> 7 && < 15:
+            // FIX: rotation_direction definido a partir dos nibbles do byte de operação.
+            // O controle remoto envia o sentido de rotação desejado nos bits do argumento:
+            //   operation_arguments bit 1 → sentido de rotação
+            //   0 = horário (CW,  +1)
+            //   1 = anti-horário (CCW, -1)
+            // Ajuste conforme o protocolo do seu controle se necessário.
+            parser_motor_package.rotation_direction =
+                (operation_arguments & 0x02) ? -1 : 1;
 
-			// implementar robo autonomo sentido horario com wheel direction
-			++parser_motor_package.packetID;
-			parser_motor_package.theta = *(received_param + 1); // Left speed
-			parser_motor_package.speed_r = *(received_param + 2); // right speed
-			parser_motor_package.speed_l = *(received_param + 2); // left speed
-			parser_motor_package.wheels_direction = operation_arguments; // Direction
-			parser_motor_package.control_type = NEW_CONTROL;
+            #ifdef DEBUG
+                ESP_LOGE("PARSER", "SET_ANGLE ang:%d sp:%d dir:%s rot:%d",
+                    (int) parser_motor_package.theta,
+                    (int) parser_motor_package.speed_r,
+                    angle[parser_motor_package.wheels_direction & 0x03],
+                    (int) parser_motor_package.rotation_direction);
+            #endif
 
-			#ifdef DEBUG
-				ESP_LOGE("State:", "SET_ANGLE_CORRECTION_SPEED ang: %d em sp:%d %s\n", 
-					(int) parser_motor_package.theta,
-					(int) parser_motor_package.speed_r,
-					angle[parser_motor_package.wheels_direction]
-				);
-			#endif
+            writeMotorPackage(&parser_motor_package);
+            xTaskNotifyGive(motorTaskHandler);
+            break;
 
-   			//parser_motor_package.rotation_direction = rotation_direction >> 1;
-			writeMotorPackage(&parser_motor_package);
-			xTaskNotifyGive(motorTaskHandler);
-					
-			break;
+        // -------------------------------------------------------
+        case SET_PID_CODE:
+        // -------------------------------------------------------
+            pid_pointer = (uint32_t*)(received_param + 1);
+            kp = *((float*)(pid_pointer));
+            ki = *((float*)(pid_pointer + 1));
+            kd = *((float*)(pid_pointer + 2));
 
-		case SET_PID_CODE:
-			
-			pid_pointer = (uint32_t*) (received_param+1);
-			kp = *((float*) (pid_pointer) );
-			ki = *((float*) (pid_pointer+1) );
-			kd = *((float*) (pid_pointer+2) );
+            #ifdef DEBUG
+                ESP_LOGI("PARSER", "SET_PID P:%f I:%f D:%f", kp, ki, kd);
+            #endif
 
-			#ifdef DEBUG
-				ESP_LOGI("State:", "SET_PID: P:%f I:%f D:%f\n", 
-					kp,
-					ki,
-					kd
-				);
-			#endif
+            pid_controller.set_PID(kp, ki, kd);
+            break;
 
-			pid_controller.set_PID( kp, ki, kd);
-
-			break;
-		default:
-			// tratamento de exceção
-			ESP_LOGE("PARSER ERROR", "Op_Code:%d Arguments:%d", (int) op_code, (int) operation_arguments);
-			break;
-	}
+        // -------------------------------------------------------
+        default:
+        // -------------------------------------------------------
+            ESP_LOGE("PARSER", "Op_Code desconhecido:%d Args:%d",
+                (int) op_code, (int) operation_arguments);
+            break;
+    }
 }
