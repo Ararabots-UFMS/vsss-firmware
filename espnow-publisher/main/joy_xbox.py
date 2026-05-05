@@ -3,10 +3,9 @@ import serial
 from time import sleep
 
 # --- Configurações ---
-# ATENÇÃO: Verifique se esta é a porta correta do seu ESP32 Transmissor
 SERIAL_PORT = '/dev/ttyUSB0' 
 SERIAL_BAUD = 115200
-MAX_SPEED = 70  # Velocidade máxima (0-255)
+MAX_SPEED = 70 
 
 # --- Inicialização Serial ---
 try:
@@ -14,42 +13,47 @@ try:
     ser.baudrate = SERIAL_BAUD
     ser.port = SERIAL_PORT
     ser.open()
-    print(f"Porta serial {SERIAL_PORT} aberta com sucesso.")
+    print(f"Porta serial {SERIAL_PORT} aberta.")
 except Exception as e:
-    print(f"Erro ao abrir a porta serial {SERIAL_PORT}: {e}")
-    print("Verifique a porta e as permissões, e tente novamente.")
+    print(f"Erro serial: {e}")
     exit()
 
-# --- Inicialização Pygame ---
 pygame.init()
 window = pygame.display.set_mode((300, 300))
-pygame.display.set_caption("Controle Robôs")
+pygame.display.set_caption("Controle WASD")
 clock = pygame.time.Clock()
 
-# --- Variáveis de Controle ---
 accelX = 0
 accelY = 0
 done = False
 
-print("Controle iniciado. Use as setas para mover. 'Q' para sair.")
-print("Ambos os robôs (ID 1 e ID 2) receberão os mesmos comandos.")
+print("Controle iniciado. Use WASD para mover. 'Q' para sair.")
 
-# --- Loop Principal ---
 while not done:
     try:
-        # --- Leitura de Teclas ---
         pygame.event.get()
         keys = pygame.key.get_pressed()
 
-        # Sair do programa
         if keys[pygame.K_q]:
             done = True
             continue
 
-        # --- Lógica de Aceleração (igual ao seu código) ---
-        axisY = keys[pygame.K_RIGHT] * -1.0 + keys[pygame.K_LEFT] * 1.0
-        axisX = keys[pygame.K_UP] * 1.0 + keys[pygame.K_DOWN] * -1.0
+        # --- Lógica WASD ---
+        # W e S controlam o eixo X (Frente/Trás)
+        # A e D controlam o eixo Y (Esquerda/Direita)[cite: 2]
+        axisY = keys[pygame.K_d] * -1.0 + keys[pygame.K_a] * 1.0
+        axisX = keys[pygame.K_w] * 1.0 + keys[pygame.K_s] * -1.0
 
+        # Print de depuração no terminal
+        if axisX != 0 or axisY != 0:
+            cmd = []
+            if keys[pygame.K_w]: cmd.append("W")
+            if keys[pygame.K_s]: cmd.append("S")
+            if keys[pygame.K_a]: cmd.append("A")
+            if keys[pygame.K_d]: cmd.append("D")
+            print(f"Teclas: {'+'.join(cmd)} | X: {axisX} Y: {axisY}")
+
+        # --- Lógica de Aceleração (Original) ---[cite: 2]
         if abs(axisX) > 0.01:
             if abs(accelX) > 500.0:
                 accelX = 500.0 if accelX > 0 else -500.0
@@ -74,47 +78,34 @@ while not done:
         speedR = _accelY + _accelX
         speedL = _accelY - _accelX
 
-        # --- Definição do Opcode (igual ao seu código) ---
+        # --- Opcode e Velocidade ---[cite: 2]
         if speedL >= 0 and speedR >= 0:
-            opcode = 0  # Frente
+            opcode = 0
         elif speedL <= 0 and speedR <= 0:
-            opcode = 3  # Ré
+            opcode = 3
         elif speedL >= 0 and speedR <= 0:
-            opcode = 2  # Virar Direita
+            opcode = 2
         else:
-            opcode = 1  # Virar Esquerda
+            opcode = 1
 
-        # Garantir que as velocidades sejam valores absolutos de 8 bits (0-255)
         speedL_abs = abs(int(speedL)) & 255
         speedR_abs = abs(int(speedR)) & 255
 
-        # --- Lógica de "Boost" (Corrigida) ---
-        if keys[pygame.K_SPACE]:
-            opcode = 0  # Força "Frente"
-            speedL_abs = 255
-            speedR_abs = 255
-
-        # --- Envio dos Pacotes ---
-        
-        # Pacote para o Robô 1: [ID, OPCODE, SPEED_L, SPEED_R]
+        # --- Envio dos Pacotes ---[cite: 2]
         packet_robo1 = bytearray([1, opcode, speedL_abs, speedR_abs])
         ser.write(packet_robo1)
         
-        # Pacote para o Robô 2: [ID, OPCODE, SPEED_L, SPEED_R]
         packet_robo2 = bytearray([2, opcode, speedL_abs, speedR_abs])
         ser.write(packet_robo2)
 
-        # Atualiza a tela e controla o FPS
         pygame.display.flip()
-        clock.tick(30) # Envia comandos 30 vezes por segundo
+        clock.tick(30) 
 
     except Exception as e:
-        print(f"Erro no loop principal: {e}")
+        print(f"Erro: {e}")
         break
 
-# --- Finalização ---
 print("Encerrando...")
-# Envia um último comando de parada para ambos os robôs
 ser.write(bytearray([1, 0, 0, 0])) 
 ser.write(bytearray([2, 0, 0, 0]))
 ser.close()

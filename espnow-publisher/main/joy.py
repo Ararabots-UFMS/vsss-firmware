@@ -1,8 +1,6 @@
 import pygame
 import math
 from time import sleep
-# from encoder import Encoder
-# from sender_bt import Sender
 import socket
 
 from pygame import key, K_LEFT, K_RIGHT, K_UP, K_DOWN, K_SPACE
