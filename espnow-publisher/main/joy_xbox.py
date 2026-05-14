@@ -92,10 +92,10 @@ while not done:
         speedR_abs = abs(int(speedR)) & 255
 
         # --- Envio dos Pacotes ---[cite: 2]
-        packet_robo1 = bytearray([1, opcode, speedL_abs, speedR_abs])
+        packet_robo1 = bytearray([2, opcode, speedL_abs, speedR_abs])
         ser.write(packet_robo1)
         
-        packet_robo2 = bytearray([2, opcode, speedL_abs, speedR_abs])
+        packet_robo2 = bytearray([3, opcode, speedL_abs, speedR_abs])
         ser.write(packet_robo2)
 
         pygame.display.flip()

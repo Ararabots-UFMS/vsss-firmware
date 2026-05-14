@@ -5,7 +5,7 @@ from time import sleep
 # --- Configurações ---
 SERIAL_PORT = '/dev/ttyUSB0'  # ATENÇÃO: Verifique a porta
 SERIAL_BAUD = 115200
-MAX_SPEED = 255
+MAX_SPEED = 100
 DEADZONE = 0.40  # O valor que você achou bom
 
 # --- Inicialização Serial ---

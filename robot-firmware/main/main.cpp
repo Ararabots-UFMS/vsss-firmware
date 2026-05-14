@@ -27,7 +27,7 @@ const gpio_num_t pin_Buzzer = GPIO_NUM_19;
 
 // LED Onboard para status de "ligado"
 #define LED_PIN GPIO_NUM_2
-int idRobo = 2;
+int idRobo = 3;
 // --- Configurações do PWM ---
 const int freq_PWM = 1000;
 const ledc_channel_t canal_PWMA = LEDC_CHANNEL_0;
